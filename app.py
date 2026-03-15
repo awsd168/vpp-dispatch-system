@@ -52,13 +52,16 @@ class PVStorageOptimizer:
 
         for t in self.T:
             model += (self.pv[t] + p_grid[t] + p_discharge[t] == self.load[t] + p_sell[t] + p_charge[t] + p_curtail[t])
+            
+            # 提前计算好常数系数，避免 PuLP 除法报错
+            coef_ch = self.EFFICIENCY / self.ESS_CAPACITY
+            coef_dis = 1.0 / (self.EFFICIENCY * self.ESS_CAPACITY)
+            
             if t == 0:
-                model += soc[t] == self.INITIAL_SOC + (
-                            p_charge[t] * self.EFFICIENCY - p_discharge[t] / self.EFFICIENCY) / self.ESS_CAPACITY
+                model += soc[t] == self.INITIAL_SOC + p_charge[t] * coef_ch - p_discharge[t] * coef_dis
             else:
-                model += soc[t] == soc[t - 1] + (
-                            p_charge[t] * self.EFFICIENCY - p_discharge[t] / self.EFFICIENCY) / self.ESS_CAPACITY
-
+                model += soc[t] == soc[t - 1] + p_charge[t] * coef_ch - p_discharge[t] * coef_dis
+                
         model += soc[list(self.T)[-1]] >= self.INITIAL_SOC
         model.solve(pulp.PULP_CBC_CMD(msg=False))
 
@@ -115,13 +118,15 @@ class MultiParkPVStorageOptimizer:
 
             model += (total_pv + p_grid_total[t] + total_dis == total_load + p_sell_total[t] + total_ch + total_cur)
 
+            # 提前计算系数
+            coef_ch = self.EFFICIENCY / self.ESS_CAPACITY
+            coef_dis = 1.0 / (self.EFFICIENCY * self.ESS_CAPACITY)
+
             for i in range(self.N):
                 if t == 0:
-                    model += soc[i, t] == self.INITIAL_SOC + (p_charge[i, t] * self.EFFICIENCY - p_discharge[
-                        i, t] / self.EFFICIENCY) / self.ESS_CAPACITY
+                    model += soc[i, t] == self.INITIAL_SOC + p_charge[i, t] * coef_ch - p_discharge[i, t] * coef_dis
                 else:
-                    model += soc[i, t] == soc[i, t - 1] + (p_charge[i, t] * self.EFFICIENCY - p_discharge[
-                        i, t] / self.EFFICIENCY) / self.ESS_CAPACITY
+                    model += soc[i, t] == soc[i, t - 1] + p_charge[i, t] * coef_ch - p_discharge[i, t] * coef_dis
 
         for i in range(self.N):
             model += soc[i, list(self.T)[-1]] >= self.INITIAL_SOC
